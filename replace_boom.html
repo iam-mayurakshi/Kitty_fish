@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kitty's Fish Catcher - Massive Explosion Edition</title>
+    <style>
+        /* --- STYLING (CSS) --- */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #ffdde1, #ee9ca7);
+            font-family: 'Comic Sans MS', 'Verdana', sans-serif;
+            touch-action: none;
+            transition: background 1s ease;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .hud {
+            position: absolute;
+            top: 20px;
+            font-size: 24px;
+            color: #fff;
+            text-shadow: 2px 2px 0px rgba(0,0,0,0.2);
+            background: rgba(255, 255, 255, 0.4);
+            padding: 10px 20px;
+            border-radius: 20px;
+            z-index: 10;
+        }
+
+        #score-board { left: 20px; }
+        #level-board { right: 20px; }
+        
+        #lives-board {
+            position: absolute;
+            top: 70px; 
+            left: 20px;
+            font-size: 30px;
+            z-index: 10;
+        }
+
+        .ball {
+            display: inline-block;
+            margin-right: 5px;
+            transition: filter 0.3s;
+        }
+        
+        .ball-blue { filter: hue-rotate(210deg) brightness(1.2); }
+        .ball-black { filter: grayscale(100%) brightness(0); }
+
+        /* The Normal Player */
+        #player {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            width: 100px; 
+            height: auto;
+            transform: translateX(-50%);
+            transition: left 0.02s linear; 
+            user-select: none;
+            z-index: 20;
+        }
+
+        /* NEW: The Massive Explosion Class */
+        .massive-explosion {
+            width: 100vw !important;       /* Take up the whole screen width */
+            max-width: 600px !important;   /* Keep it from getting blurry on large PC screens */
+            bottom: 50vh !important;       /* Move to the vertical center */
+            transform: translate(-50%, 50%) !important; /* Perfect centering */
+            z-index: 100 !important;       /* Appear above everything else */
+        }
+
+        .face-left { transform: translateX(-50%) scaleX(-1) !important; }
+
+        .item {
+            position: absolute;
+            width: 50px; 
+            height: auto;
+            animation: fall linear forwards;
+            z-index: 5;
+        }
+
+        .bomb {
+            position: absolute;
+            width: 60px; 
+            height: auto;
+            animation: fall linear forwards;
+            z-index: 6;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh); }
+        }
+
+        .popup {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            z-index: 30;
+            width: 80%;
+            max-width: 400px;
+        }
+
+        #start-screen {
+            display: block; 
+            position: absolute;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: rgba(255, 255, 255, 0.9);
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        button {
+            background-color: #ff8da1;
+            border: none;
+            color: white;
+            padding: 15px 32px;
+            font-size: 20px;
+            border-radius: 12px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 5px 15px rgba(255, 141, 161, 0.4);
+            transition: transform 0.1s;
+        }
+        
+        button:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+
+    <!-- Background Music -->
+    <audio id="bgm" loop> <source src="music.mp3" type="audio/mpeg"> </audio>
+    
+    <div id="game-container">
+        <!-- START SCREEN -->
+        <div id="start-screen">
+            <h1 style="color: #ff8da1; font-size: 50px; margin-bottom: 0;">Kitty's Fish Catcher</h1>
+            <p style="font-size: 20px; color: #555;">Catch fish, avoid bombs!</p>
+            <button onclick="initGame()">▶ Play Game</button>
+        </div>
+
+        <div id="score-board" class="hud">Fish: 0 / 10</div>
+        
+        <div id="lives-board">
+            <span id="life1" class="ball ball-blue">🧶</span>
+            <span id="life2" class="ball ball-blue">🧶</span>
+            <span id="life3" class="ball ball-blue">🧶</span>
+        </div>
+
+        <div id="level-board" class="hud">Level: 1</div>
+        
+        <img id="player" src="player.gif" alt="Character">        
+        
+        <div id="level-up" class="popup">
+            <h1 id="level-title" style="color: #ff8da1;">Yummy!</h1>
+            <p id="level-msg">Target reached!</p>
+            <p id="level-goal-text">Next Goal: <span id="next-goal">20</span> Fish</p>
+            <button onclick="startNextLevel()">Next Level >></button>
+        </div>
+
+        <div id="game-over" class="popup">
+            <h1 id="game-over-title" style="color: #ff8da1;">Oh no!</h1>
+            <p id="game-over-msg">You ran out of chances!</p>
+            <p>You reached Level <span id="final-level">1</span></p>
+            <button onclick="restartGame()">Try Again</button>
+        </div>
+    </div>
+
+    <script>
+        /* --- PERFECTED SOUND SYSTEM --- */
+        const bgm = document.getElementById('bgm');
+        bgm.volume = 0.4; 
+
+        const sndEat = new Audio('eat.mp3');
+        const sndBoom = new Audio('boom.mp3');
+        const sndWin = new Audio('win.mp3');
+
+        function playSound(sound) {
+            let soundClone = sound.cloneNode(); 
+            soundClone.volume = sound.volume || 1; 
+            soundClone.play().catch(e => console.log("Audio waiting for interaction"));
+        }
+
+        /* --- GAME LOGIC --- */
+        const player = document.getElementById('player');
+        const gameContainer = document.getElementById('game-container');
+        const scoreBoard = document.getElementById('score-board');
+        const levelBoard = document.getElementById('level-board');
+        const gameOverScreen = document.getElementById('game-over');
+        const levelUpScreen = document.getElementById('level-up');
+        const startScreen = document.getElementById('start-screen');
+        const finalLevelSpan = document.getElementById('final-level');
+        const nextGoalSpan = document.getElementById('next-goal');
+        
+        const levelTitle = document.getElementById('level-title');
+        const levelMsg = document.getElementById('level-msg');
+        const levelGoalText = document.getElementById('level-goal-text');
+        const gameOverTitle = document.getElementById('game-over-title');
+        const gameOverMsg = document.getElementById('game-over-msg');
+
+        const levelColors = [
+            "linear-gradient(to bottom, #ffdde1, #ee9ca7)", 
+            "linear-gradient(to bottom, #a1c4fd, #c2e9fb)", 
+            "linear-gradient(to bottom, #d4fc79, #96e6a1)", 
+            "linear-gradient(to bottom, #fccb90, #d57eeb)", 
+            "linear-gradient(to bottom, #e0c3fc, #8ec5fc)"  
+        ];
+
+        let score = 0;
+        let level = 1;
+        let lives = 3; 
+        let itemsNeeded = 10;
+        let isGameOver = false;
+        let isPaused = true; 
+        let playerPosition = 50;
+        let gameLoop; 
+        let bombLoop; 
+        let spawnRate = 1200; 
+
+        document.addEventListener('keydown', (e) => {
+            if (isGameOver || isPaused) return;
+            if (e.key === 'ArrowLeft') movePlayer(-12);
+            if (e.key === 'ArrowRight') movePlayer(12);
+        });
+
+        gameContainer.addEventListener('touchmove', (e) => {
+            if (isGameOver || isPaused) return;
+            e.preventDefault(); 
+            const touchX = e.touches[0].clientX;
+            const screenWidth = window.innerWidth;
+            let newPos = (touchX / screenWidth) * 100;
+            let direction = newPos - playerPosition;
+            playerPosition = newPos;
+            updatePlayerPosition(direction);
+        });
+
+        function movePlayer(amount) {
+            playerPosition += amount;
+            if (playerPosition < 5) playerPosition = 5;
+            if (playerPosition > 95) playerPosition = 95;
+            updatePlayerPosition(amount);
+        }
+
+        function updatePlayerPosition(direction) {
+            player.style.left = playerPosition + '%';
+            if (direction < 0) player.classList.add('face-left');
+            else if (direction > 0) player.classList.remove('face-left');
+        }
+
+        function updateLivesDisplay() {
+            for (let i = 1; i <= 3; i++) {
+                let ball = document.getElementById('life' + i);
+                if (i <= lives) {
+                    ball.className = 'ball ball-blue';
+                } else {
+                    ball.className = 'ball ball-black';
+                }
+            }
+        }
+
+        function createItem() {
+            if (isGameOver || isPaused) return;
+
+            const item = document.createElement('img');
+            item.src = 'fish.png'; 
+            item.classList.add('item');
+            item.style.left = Math.random() * 90 + 5 + '%';
+            item.style.top = '-50px';
+            
+            let fallSpeed = Math.max(2.2, 4.5 - (level * 0.4)); 
+            item.style.animationDuration = fallSpeed + 's';
+
+            gameContainer.appendChild(item);
+
+            let itemInterval = setInterval(() => {
+                if (isGameOver || isPaused) {
+                    if(isGameOver) {
+                        clearInterval(itemInterval);
+                        item.remove();
+                    }
+                    return; 
+                }
+
+                const itemRect = item.getBoundingClientRect();
+                const playerRect = player.getBoundingClientRect();
+
+                if (checkCollision(itemRect, playerRect)) {
+                    score++;
+                    playSound(sndEat); 
+                    updateHUD();
+                    item.remove();
+                    clearInterval(itemInterval);
+                    
+                    if (score >= itemsNeeded) {
+                        levelComplete();
+                    }
+                }
+
+                if (itemRect.top > window.innerHeight) {
+                    item.remove();
+                    clearInterval(itemInterval);
+                    lives--;
+                    updateLivesDisplay();
+                    if (lives <= 0) endGame('lives'); 
+                }
+            }, 20);
+        }
+
+        function createBomb() {
+            if (isGameOver || isPaused || level <= 5) return;
+
+            const bomb = document.createElement('img');
+            bomb.src = 'bomb.png'; 
+            bomb.classList.add('bomb');
+            bomb.style.left = Math.random() * 90 + 5 + '%';
+            bomb.style.top = '-50px';
+            
+            let fallSpeed = Math.max(2.0, 4.0 - (level * 0.3)); 
+            bomb.style.animationDuration = fallSpeed + 's';
+
+            gameContainer.appendChild(bomb);
+
+            let bombInterval = setInterval(() => {
+                if (isGameOver || isPaused) {
+                    if(isGameOver) {
+                        clearInterval(bombInterval);
+                        bomb.remove();
+                    }
+                    return; 
+                }
+
+                const bombRect = bomb.getBoundingClientRect();
+                const playerRect = player.getBoundingClientRect();
+
+                if (checkCollision(bombRect, playerRect)) {
+                    bomb.remove();
+                    clearInterval(bombInterval);
+                    endGame('bomb'); 
+                }
+
+                if (bombRect.top > window.innerHeight) {
+                    bomb.remove();
+                    clearInterval(bombInterval);
+                }
+            }, 20);
+        }
+
+        function checkCollision(rect1, rect2) {
+            return (
+                rect1.bottom >= rect2.top &&
+                rect1.top <= rect2.bottom &&
+                rect1.right >= rect2.left &&
+                rect1.left <= rect2.right
+            );
+        }
+
+        function updateHUD() {
+            scoreBoard.innerText = 'Fish: ' + score + ' / ' + itemsNeeded;
+            levelBoard.innerText = 'Level: ' + level;
+        }
+
+        function calculateItemsNeeded(lvl) {
+            if (lvl === 1) return 10;
+            return (lvl - 1) * 20;
+        }
+
+        function levelComplete() {
+            isPaused = true;
+            playSound(sndWin); 
+            clearInterval(gameLoop);
+            clearInterval(bombLoop);
+            
+            document.querySelectorAll('.item').forEach(s => s.remove());
+            document.querySelectorAll('.bomb').forEach(b => b.remove());
+
+            if (level === 5) {
+                levelTitle.innerText = "Congratulations!";
+                levelMsg.innerText = "You have achieved your goal! Now overcome the challenges.";
+                levelGoalText.style.display = 'none'; 
+            } else {
+                levelTitle.innerText = "Yummy!";
+                levelMsg.innerText = "Target reached!";
+                levelGoalText.style.display = 'block';
+                let nextLevelGoal = calculateItemsNeeded(level + 1);
+                nextGoalSpan.innerText = nextLevelGoal;
+            }
+
+            levelUpScreen.style.display = 'block';
+        }
+
+        function startNextLevel() {
+            level++;
+            score = 0; 
+            lives = 3; 
+            updateLivesDisplay(); 
+            
+            itemsNeeded = calculateItemsNeeded(level);
+            spawnRate = Math.max(500, spawnRate - 100); 
+            
+            let colorIndex = (level - 1) % levelColors.length;
+            document.body.style.background = levelColors[colorIndex];
+
+            isPaused = false;
+            levelUpScreen.style.display = 'none';
+            updateHUD();
+            
+            gameLoop = setInterval(createItem, spawnRate);
+            if (level > 5) bombLoop = setInterval(createBomb, 2000); 
+        }
+
+        function initGame() {
+            startScreen.style.display = 'none'; 
+            startGame(); 
+        }
+
+        function startGame() {
+            // NEW: Make sure the music is playing!
+            bgm.play().catch(e => console.log("Music blocked by browser")); 
+
+            score = 0;
+            level = 1;
+            lives = 3; 
+            itemsNeeded = 10;
+            spawnRate = 1200;
+            isGameOver = false;
+            isPaused = false;
+            
+            updateLivesDisplay(); 
+            
+            // NEW: Reset the player image and remove the massive explosion size!
+            player.src = 'player.gif'; 
+            player.classList.remove('massive-explosion'); 
+            
+            document.body.style.background = levelColors[0];
+
+            updateHUD();
+            gameOverScreen.style.display = 'none';
+            levelUpScreen.style.display = 'none';
+            
+            document.querySelectorAll('.item').forEach(s => s.remove());
+            document.querySelectorAll('.bomb').forEach(b => b.remove());
+
+            gameLoop = setInterval(createItem, spawnRate);
+            if(bombLoop) clearInterval(bombLoop);
+        }
+
+        // --- UPDATED GAME OVER LOGIC ---
+        function endGame(reason) {
+            isGameOver = true;
+            clearInterval(gameLoop);
+            clearInterval(bombLoop);
+
+            // 1. Stop the music completely
+            bgm.pause();
+            bgm.currentTime = 0;
+
+            // 2. Play the BOOM sound instantly
+            playSound(sndBoom); 
+            
+            // 3. Trigger the massive explosion animation!
+            player.src = 'explosion.gif';
+            player.classList.add('massive-explosion');
+
+            if (reason === 'bomb') {
+                gameOverTitle.innerText = "BOOM!";
+                gameOverMsg.innerText = "You hit a bomb!";
+            } else {
+                gameOverTitle.innerText = "All Wool Gone!";
+                gameOverMsg.innerText = "You dropped 3 fish!";
+            }
+            
+            // Wait 1.5 seconds so they can really feel the impact of the huge explosion
+            setTimeout(() => {
+                finalLevelSpan.innerText = level;
+                gameOverScreen.style.display = 'block';
+            }, 1500);
+        }
+
+        function restartGame() {
+            startGame();
+        }
+    </script>
+</body>
+</html>
